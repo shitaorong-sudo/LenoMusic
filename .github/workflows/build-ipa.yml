@@ -1,0 +1,32 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          xcodebuild -project ios/LenoMusic.xcodeproj -target LenoMusic \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/out" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R out/Release-iphoneos/*.app Payload/
+          zip -qry LenoMusic.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LenoMusic-ipa
+          path: LenoMusic.ipa
