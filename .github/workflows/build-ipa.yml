@@ -12,6 +12,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fix Swift declarations
+        run: |
+          python3 <<'PY'
+          import pathlib, re
+          head = re.compile(r'^(\s*)(@\w+(?:\([^)]*\))?\s+(?:(?:private|fileprivate)(?:\(set\))?\s+)?var\s+)(.*)$')
+          def split(text):
+              parts, depth, quoted, last, i = [], 0, False, 0, 0
+              end = len(text)
+              while i < len(text):
+                  c = text[i]
+                  if quoted:
+                      if c == '\\': i += 1
+                      elif c == '"': quoted = False
+                  elif c == '"': quoted = True
+                  elif c in '([{': depth += 1
+                  elif c in ')]}':
+                      depth -= 1
+                      if depth < 0: end = i; break
+                  elif depth == 0 and (c == ';' or text.startswith('//', i)): end = i; break
+                  elif depth == 0 and c == ',':
+                      parts.append(text[last:i]); last = i + 1
+                  i += 1
+              parts.append(text[last:end])
+              return [p.strip() for p in parts], text[end:]
+          for f in pathlib.Path('ios').rglob('*.swift'):
+              out = []
+              for line in f.read_text(encoding='utf-8').split('\n'):
+                  m = head.match(line)
+                  if m:
+                      parts, rest = split(m[3])
+                      if len(parts) > 1 and all(re.match(r'\w+\s*[:=]', p) for p in parts):
+                          new = [m[1] + m[2] + p for p in parts]
+                          new[-1] += (' ' if rest[:1] in ('/', '}') else '') + rest
+                          print(f'{f}: {line.strip()}')
+                          out += new
+                          continue
+                  out.append(line)
+              f.write_text('\n'.join(out), encoding='utf-8')
+          PY
+
       - name: Build
         run: |
           xcodebuild -project ios/LenoMusic.xcodeproj -target LenoMusic \
